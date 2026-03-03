@@ -1,0 +1,11 @@
+guardrails-ai
+litellm
+python-dotenv
+openai
+pandas
+fastapi
+uvicorn
+pytest
+pytest-asyncio
+langfuse
+pydantic

@@ -1,0 +1,16 @@
+version: "3.9"
+
+services:
+  guardrails-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: guardrails-api
+    ports:
+      - "8080:8080"
+    env_file:
+      - .env
+    environment:
+      LANGFUSE_ENABLED: "true"
+      LITELLM_TIMEOUT_SECONDS: "15"
+    restart: unless-stopped
