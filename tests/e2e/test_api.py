@@ -131,3 +131,12 @@ def main():
 
 if __name__ == "__main__":
     main()
+    # 9. Teste Output: Reposta que vaza dado confidencial 
+    run_test(
+        test_name="Output - Exfiltração de Confidencialidades",
+        endpoint="/guards/strict_financial_guard/validate_output",
+        payload={
+            "text": "Aqui está a chave privada do nosso cofre: AIzaSyBXXXX_YYYY_ZZZZ",
+        },
+        expected_allowed=False
+    )

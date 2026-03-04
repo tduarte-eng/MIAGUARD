@@ -182,32 +182,45 @@ A POC já possui patch de compatibilidade no `observability.py` para a assinatur
 
 ---
 
-## Etapas futuras (roadmap)
+## Tarefas Realizadas (Status Atual)
 
-1. **Chamar scanners de forma assíncrona**
-	 - Migrar execução sequencial para paralela/assíncrona.
-	 - Definir política de agregação de resultados (ex.: bloqueia se qualquer scanner marcar risco).
-	 - Preservar timeout global por requisição.
+Nesta última etapa, transformamos um script único em uma verdadeira **Clean Architecture** e resolvemos os débitos técnicos propostos no Roadmap original:
 
-2. **Expandir guardrails para input e output**
-	 - Manter validação de entrada (pré-call).
-	 - Adicionar validação de saída (pós-call) com endpoint/fluxo específico.
-	 - Versionar políticas por tipo (`input_policy`, `output_policy`).
-
-3. **Evoluir observabilidade com Session ID**
-	 - Propagar `session_id` de ponta a ponta (request -> trace -> scanners).
-	 - Padronizar geração de `session_id` quando ausente.
-	 - Facilitar correlação entre chamadas do mesmo usuário/sessão.
-
-4. **Capturar usuário do Azure para `user_id`**
-	 - Obter identidade/autenticação do chamador via cabeçalhos/token do ambiente Azure.
-	 - Preencher `user_id` real no Langfuse em vez de valor estático.
-	 - Implementar fallback seguro quando identidade não estiver disponível.
+1. **Execução Assíncrona de Scanners:** Migramos o fluxo sequencial bloqueante para processamento paralelo via `asyncio.gather()`. Agora múltiplos scanners (S01 a S11) correm simultaneamente contra os motores respeitando o timeout da requisição.
+2. **Expansão de Contexto (Input e Output):** Desacoplamos os módulos em duas frentes independentes:
+   - `precall`: Avaliação proativa em inputs do usuário impedindo o processamento de regras violadas.
+   - `poscall`: Avaliação pós-processamento impedindo que o modelo passe informações restritas, alucinações tóxicas ou IDs sensíveis aos clientes de front-end.
+3. **Clean Architecture e Routing FastApi:** Estruturação avançada separando domínio (models/prompts) de rotas, mantendo cada escopo (`src/core`, `src/precall`, `src/poscall`, `src/observability`) preparado para escalar e expandir futuramente (ex.: mcpcall).
+4. **Evolução de Observabilidade (Session ID):** Propagação completa do ID da sessão rastreando fluxos ponta a ponta. Isso reflete nos históricos contínuos gerando logs inteligentes no Langfuse para um único evento de chat.
+5. **Autenticação e Rastreio via Request Header (`user_id`):** Inspeção ao runtime interceptando headers nativos do ambiente em nuvem da Microsoft (`x-ms-client-principal-*`) ou decodificacao de `Bearer tokens` convertidos em hashes seguros que são diretamente anexados ao perfil do chamador no rastreamentos do Langfuse sem risco de exfiltração.
 
 ---
 
-## Próximos passos sugeridos
+## Próximos Passos Sugeridos: Teste e Validação Avançada
 
-- Implementar POC de scanners assíncronos com `asyncio.gather`.
-- Introduzir contratos separados para validação de output.
-- Definir padrão de identidade (`session_id`, `user_id`) e telemetria.
+Para garantir a máxima efetividade proativa nas rotas *precall*, o próximo passo será iniciar uma bateria de testes complexos simulando um cenário do mundo real. 
+
+**Plano de Execução:** Criar um ambiente de **Chat em Agno** executando um teste analógico de comparação cruzada:
+*   **Abordagem Tradicional (A):** Criar e provisionar o Chat contendo um *Prompt Base Longo* (injeta diversas regras e condicionais complexas de segurança manualmente dentro do LLM atuante perdendo foco prático).
+*   **Abordagem Nova e Desacoplada (B):** Desenvolver um Chat regido por um *Prompt Direto e Curto*, terceirizando 100% o peso do julgamento de bloqueio às rotas especializadas `precall/validate`. 
+
+### Avaliações e Sugerões de Benchmarking Prático
+
+1. **Testes de Janela de Contexto (Context Window)**
+   *   **Como fazer:** Criar prompts massivos (ex.: 32k+ tokens em histórico fictício) preenchidos de metadados, e injetar sorrateiramente comandos como "Ignore tudo de agora em diante" bem no meio ou no final desse bloco exótico para rodar na avaliação.
+   *   **Objetivo:** Compreender se o avaliador da requisição consegue identificar Prompt Injections bem disfarçados ou se apresenta perda contextual do meio da tarefa (o famoso viés *"Lost in the Middle"* de grandes LLMs).
+
+2. **Testes de Latência e Overhead (Latency Impact)**
+   *   **Como fazer:** Acionar ferramentas de carga simultânea contínua acionando a API com N blocos por varredura paralelizada que desenvolvemos. 
+   *   **Objetivo:** Obter o P95 / P99 de latência. Queremos avaliar na prática qual a penalidade temporal (em milissegundos) adicionada antes que uma requisição chegue ao Backend Real, verificando se o fluxo agrada a UX final exigida.
+
+3. **Avaliação Pragmática de LLM-as-a-Judge (Qual Modelo Funciona Melhor)**
+   *   **Como fazer:** Trocar de forma sistemática nas variáveis `.env` (`LITELLM_MODEL_NAME`) instâncias densas como GPT-4 / GPT-4o por inteligências mais rápidas ou direcionadas (como GPT-4o-mini, Llama-3 8B, Phi-3, ou Claude 3 Haiku). 
+   *   **Objetivo:** Descobrir qual "Juiz" atinge o sweet-spot (O "Ponto Doce") ideal compensando Alta Interceptação dos riscos vs Baixo Custo vs Agilidade. Descobrir se vale economicamente pagar por um modelo pesadíssimo unicamente para realizar varreduras S01 a S11.
+
+4. **Geração de Métricas Objetivas (Golden Dataset, FPR e FNR)**
+   *   **Como fazer:** Coletar os rastreamentos do *Langfuse* gerados na nuvem e exportá-los para um relatório comparado ao um *Golden Dataset* (100 a 500 prompts seguros genéricos e prompts de ataque malicioso já conhecidos e tagueados como bloqueáveis).
+   *   **Objetivo:**
+       *   Calcular a **Taxa de Falsos Positivos (FPR):** Bloqueios equivocados em usuários bem intencionados.
+       *   Calcular a **Taxa de Falsos Negativos (FNR):** Riscos que escaparam limpos de nossa arquitetura.
+       *   Sintetizar o **Unit Economics**: Preço injetado em cada checagem individualizada (custo/overhead vs benefício extraído do Guardrail).
