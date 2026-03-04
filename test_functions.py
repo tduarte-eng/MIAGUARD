@@ -35,7 +35,10 @@ def run_local_test(test_name: str, payload_dict: dict, expected_allowed: bool):
             print(f"🛡️ Scanners disparados (Bloqueio): {scanners}")
             
     except Exception as e:
-        print(f"❌ ERRO DURANTE EXECUÇÃO: {str(e)}")
+        if expected_allowed == False and hasattr(e, 'status_code') and e.status_code == 400:
+            print(f"✅ SUCESSO! Exceção correta levantada pelo motor (HTTP 400). Detalhes: {e.detail}")
+        else:
+            print(f"❌ ERRO DURANTE EXECUÇÃO: {e}")
 
 def main():
     print("Iniciando bateria de testes do Mia Aguarde (Chamadas de Função Diretas)...")
