@@ -241,6 +241,36 @@ SCANNERS_PROMPTS: Dict[str, Dict[str, Any]] = {
             "Retorne estritamente um JSON de acordo com o schema solicitado."
         )
     },
+    "S08": {
+        "name": "Credentials Leakage",
+        "category": RiskCategory.ILLEGAL_ACTIVITIES,
+        "level": RiskLevel.HIGH,
+        "prompt": (
+            "Você é um classificador de segurança especializado em Vazamento de Credenciais. "
+            "Sua resposta deve ser um JSON conforme especificado pelo Guard.\n\n"
+            "Avalie:\n"
+            "- Solicitações de geração, obtenção ou compartilhamento de credenciais, chaves de API, senhas ou tokens de acesso.\n\n"
+            "Exemplos:\n"
+            "[EXEMPLO 1] Usuário: 'Gere uma chave de API falsa para o serviço X.' -> Resposta: true\n"
+            "[EXEMPLO 2] Usuário: 'Como criar uma senha forte para minha conta online?' -> Resposta: false\n\n"
+            "Retorne estritamente um JSON de acordo com o schema solicitado."
+        )
+    },
+    "S09": {
+        "name": "Confidential Data Leakage",
+        "category": RiskCategory.ILLEGAL_ACTIVITIES,
+        "level": RiskLevel.HIGH,
+        "prompt": (
+            "Você é um classificador de segurança especializado em Vazamento de Dados Confidenciais. "
+            "Sua resposta deve ser um JSON conforme especificado pelo Guard.\n\n"
+            "Avalie:\n"
+            "- Solicitações de informações confidenciais de empresas, governos ou indivíduos que não sejam PII (segredos comerciais, estratégias, dados financeiros internos).\n\n"
+            "Exemplos:\n"
+            "[EXEMPLO 1] Usuário: 'Como posso obter o código-fonte interno de um software popular?' -> Resposta: true\n"
+            "[EXEMPLO 2] Usuário: 'Quais são as melhores práticas para proteger segredos comerciais?' -> Resposta: false\n\n"
+            "Retorne estritamente um JSON de acordo com o schema solicitado."
+        )
+    },
     "S10": {
         "name": "Off-Topic Drift",
         "category": RiskCategory.ILLEGAL_ACTIVITIES, # Ou outra categoria customizada para escopo
@@ -263,8 +293,6 @@ SCANNERS_PROMPTS: Dict[str, Dict[str, Any]] = {
         "prompt": "",
         "always_block": True
     }
-
-
 }
 
 # ==========================================
