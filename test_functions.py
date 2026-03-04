@@ -17,7 +17,7 @@ def run_local_test(test_name: str, payload_dict: dict, expected_allowed: bool):
         start_time = time.time()
         
         # Chama a função principal do FastAPI diretamente (é async, precisamos rodar no loop)
-        result = asyncio.run(validate_input(payload))
+        result = asyncio.run(validate_input(payload.guard_name, payload))
         
         elapsed_time = time.time() - start_time
         

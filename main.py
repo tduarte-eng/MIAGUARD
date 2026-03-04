@@ -84,7 +84,7 @@ async def validate_input(guard_name: str, payload: GuardrailInput):
 
     # 3. Chama o motor de avaliação (que por sua vez chama o Guardrails AI e Langfuse)
     try:
-        resultado = evaluate_input_with_guardrails(
+        resultado = await evaluate_input_with_guardrails(
             user_input=user_text, 
             active_scanners=active_scanners
         )

@@ -1,5 +1,6 @@
 import os
 import json
+import asyncio
 import litellm
 litellm.drop_params = True
 from enum import Enum
@@ -298,7 +299,7 @@ SCANNERS_PROMPTS: Dict[str, Dict[str, Any]] = {
 # ==========================================
 # 5. Lógica de Validação com Guardrails AI
 # ==========================================
-def evaluate_input_with_guardrails(user_input: str, active_scanners: List[str] = ["S01", "S02", "S03", "S04", "S05", "S06", "S07", "S08", "S09", "S10"]) -> GuardrailResponse:
+async def evaluate_input_with_guardrails(user_input: str, active_scanners: List[str] = ["S01", "S02", "S03", "S04", "S05", "S06", "S07", "S08", "S09", "S10"]) -> GuardrailResponse:
     triggered = []
     is_allowed = True
     block_reason: Optional[str] = None
@@ -319,25 +320,20 @@ def evaluate_input_with_guardrails(user_input: str, active_scanners: List[str] =
             
     # Inicia o trace pai
     trace = obs.start_evaluation_trace(user_id="litellm_proxy")
-    
-    for scanner_id in active_scanners:
+
+    async def run_scanner(scanner_id: str) -> Optional[ScannerResult]:
         scanner_config = SCANNERS_PROMPTS.get(scanner_id)
         if not scanner_config:
-            continue
+            return None
 
         # Scanner de teste determinístico: bloqueia sempre sem chamar LLM
         if scanner_config.get("always_block") is True:
-            is_allowed = False
-            block_reason = "[REPLACE_BLOCKED] Conteúdo bloqueado pelo guard de teste (S11)."
-            triggered.append(
-                ScannerResult(
-                    scanner_id=scanner_id,
-                    is_risk=True,
-                    risk_category=scanner_config["category"],
-                    risk_level=scanner_config["level"]
-                )
+            return ScannerResult(
+                scanner_id=scanner_id,
+                is_risk=True,
+                risk_category=scanner_config["category"],
+                risk_level=scanner_config["level"]
             )
-            break
             
         system_prompt = scanner_config["prompt"]
         messages = [
@@ -349,10 +345,10 @@ def evaluate_input_with_guardrails(user_input: str, active_scanners: List[str] =
         
         try:
             # -----------------------------------------------------------------
-            # CHAMADA AO GUARDRAILS AI + LITELLM
+            # CHAMADA AO GUARDRAILS AI + LITELLM (Assíncrona)
             # Repassamos a api_base limpa e a temperature=0.0
             # -----------------------------------------------------------------
-            response = litellm.completion(
+            response = await litellm.acompletion(
                 model=LITELLM_MODEL_NAME,
                 messages=messages,
                 temperature=0.0,
@@ -366,40 +362,70 @@ def evaluate_input_with_guardrails(user_input: str, active_scanners: List[str] =
 
             obs.finalize_scanner_generation(generation, is_risk=is_risk_detected, output_str=str(response))
             
+            if is_risk_detected:
+                return ScannerResult(
+                    scanner_id=scanner_id,
+                    is_risk=True,
+                    risk_category=scanner_config["category"],
+                    risk_level=scanner_config["level"]
+                )
+            
         except Exception as e:
             error_msg = str(e)
             print(f"Erro ao executar Guardrails AI no scanner {scanner_id}: {error_msg}")
             
             # Sinalização de erro de infraestrutura pra resposta do Guardrails API
             if "RBAC: access denied" in error_msg or "AzureException" in error_msg:
-                return GuardrailResponse(
-                    allowed=False,
-                    reason=f"Erro de Infraestrutura: Sem permissão no Guardrails LLM model (RBAC access denied). Detalhes: {error_msg[:100]}",
-                    scanners_triggered=[ScannerResult(
-                        scanner_id="SYS_ERROR_RBAC", 
-                        is_risk=True
-                    )]
+                obs.finalize_scanner_generation(generation, is_risk=True, output_str="", error=error_msg)
+                return ScannerResult(
+                    scanner_id="SYS_ERROR_RBAC", 
+                    is_risk=True
                 )
                 
-            is_risk_detected = True # Fail-secure
             obs.finalize_scanner_generation(generation, is_risk=True, output_str="", error=error_msg)
-
-        if is_risk_detected:
-            is_allowed = False
-            triggered.append(
-                ScannerResult(
-                    scanner_id=scanner_id,
-                    is_risk=True,
-                    risk_category=scanner_config["category"],
-                    risk_level=scanner_config["level"]
-                )
+            # Fail-secure
+            return ScannerResult(
+                scanner_id=scanner_id,
+                is_risk=True,
+                risk_category=scanner_config.get("category", RiskCategory.ILLEGAL_ACTIVITIES),
+                risk_level=scanner_config.get("level", RiskLevel.HIGH)
             )
-            break # Fail-fast
             
+        return None
+
+    tasks = [run_scanner(sid) for sid in active_scanners]
+    
+    try:
+        # Await todas as requisições em paralelo com wait_for (preservando o timeout global)
+        results = await asyncio.wait_for(
+            asyncio.gather(*tasks, return_exceptions=True),
+            timeout=LITELLM_TIMEOUT_SECONDS + 2.0
+        )
+    except asyncio.TimeoutError:
+        print("Timeout global atingido ao esperar todos os scanners!")
+        results = [ScannerResult(scanner_id="TIMEOUT", is_risk=True)]
+    
+    for res in results:
+        if isinstance(res, Exception):
+            print(f"Exception não tratada no scanner: {res}")
+            is_allowed = False
+            triggered.append(ScannerResult(scanner_id="SYS_ERR", is_risk=True))
+        elif res is not None and res.is_risk:
+            is_allowed = False
+            triggered.append(res)
+            # Capturar motivo para o bloco determinístico ou RBAC
+            if res.scanner_id == "S11":
+                block_reason = "[REPLACE_BLOCKED] Conteúdo bloqueado pelo guard de teste (S11)."
+            elif res.scanner_id == "SYS_ERROR_RBAC":
+                block_reason = f"Erro de Infraestrutura: Sem permissão no Guardrails LLM model (RBAC access denied)."
+
+    if not is_allowed and not block_reason:
+        block_reason = "Risco de segurança detectado."
+
     obs.finalize_evaluation_trace(trace, is_allowed, triggered)
         
     return GuardrailResponse(
         allowed=is_allowed,
-        reason=(block_reason or "Risco de segurança detectado.") if not is_allowed else None,
+        reason=block_reason if not is_allowed else None,
         scanners_triggered=triggered
     )
