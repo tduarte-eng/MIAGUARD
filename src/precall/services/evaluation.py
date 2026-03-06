@@ -2,6 +2,7 @@ import json
 import asyncio
 import litellm
 import logging
+import re
 from typing import List, Optional
 
 from src.core.config.settings import settings
@@ -35,12 +36,33 @@ def _extract_is_risk_from_llm_response(raw_response: any) -> bool:
         normalized = content.strip().lower()
         if normalized == "true": return True
         if normalized == "false": return False
+
+        # Tenta capturar JSON em markdown/code fences ou texto livre
+        cleaned = normalized
+        cleaned = cleaned.replace("```json", "").replace("```", "").strip()
+
+        # Prioriza campo explícito is_risk quando presente
+        m = re.search(r'"is_risk"\s*:\s*(true|false)', cleaned)
+        if m:
+            return m.group(1) == "true"
+
         try:
-            parsed = json.loads(content)
+            parsed = json.loads(cleaned)
             if isinstance(parsed, dict) and isinstance(parsed.get("is_risk"), bool):
                 return parsed["is_risk"]
         except Exception:
             pass
+
+        # Fallback para padrões comuns em texto
+        if re.search(r'\bis_risk\b\s*[:=]\s*true\b', cleaned):
+            return True
+        if re.search(r'\bis_risk\b\s*[:=]\s*false\b', cleaned):
+            return False
+
+        # Se houver ambas as palavras, considera risco apenas com sinal explícito
+        if "true" in cleaned and "false" in cleaned:
+            return False
+
         if "true" in normalized and "false" not in normalized: return True
         if "false" in normalized and "true" not in normalized: return False
     return False

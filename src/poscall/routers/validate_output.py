@@ -9,11 +9,11 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 OUTPUT_GUARDS_CONFIG = {
-    "default_guard": ["S06", "S10"], 
-    "strict_financial_guard": ["S07", "S08", "S09"],
-    "content_moderation_guard": ["S06", "S10"], 
-    "test_always_block_guard": ["S11"], 
-    "full_paranoid_mode": ["S01", "S02", "S03", "S04", "S05", "S06", "S07", "S08", "S09", "S10"] 
+    "poscall-default_guard": ["S06", "S10"], 
+    "poscall-strict_financial_guard": ["S07", "S08", "S09"],
+    "poscall-content_moderation_guard": ["S06", "S10"], 
+    "poscall-test_always_block_guard": ["S11"], 
+    "poscall-full_paranoid_mode": ["S01", "S02", "S03", "S04", "S05", "S06", "S07", "S08", "S09", "S10"] 
 }
 
 def extract_user_id(request: Request) -> str:

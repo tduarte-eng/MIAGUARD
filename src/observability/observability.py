@@ -1,5 +1,6 @@
 import os
 import secrets
+import logging
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -21,6 +22,8 @@ except ImportError:
 
 from langfuse import Langfuse
 import litellm
+
+logger = logging.getLogger(__name__)
 
 # Desativa callbacks automáticos do litellm para não duplicar logs
 litellm.success_callback = [] 
@@ -47,9 +50,17 @@ class GuardrailsObservability:
         trace_session = session_id or secrets.token_hex(16)
         trace_user = user_id or "sistema_interno"
 
-        trace = self.client.start_span(
+        trace_method = getattr(self.client, "trace", None)
+        if not callable(trace_method):
+            logger.warning("Langfuse SDK sem método 'trace'; observabilidade será ignorada para evitar falha do guardrail.")
+            return None
+
+        trace = trace_method(
             name="mia_aguarde_evaluation",
-            metadata={"env": os.getenv("ENVIRONMENT", "dev")}
+            user_id=trace_user,
+            session_id=trace_session,
+            metadata={"env": os.getenv("ENVIRONMENT", "dev")},
+            tags=["guardrails", "pre_call"]
         )
         
         # Compatibilidade de atualização do trace
@@ -78,6 +89,8 @@ class GuardrailsObservability:
             )
         else:
             gen_method = getattr(trace, "start_generation", getattr(trace, "generation", None))
+            if not callable(gen_method):
+                return None
             return gen_method(
                 name=f"scanner_{scanner_id}",
                 model=model_name,

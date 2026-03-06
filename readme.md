@@ -202,7 +202,7 @@ Para garantir a máxima efetividade proativa nas rotas *precall*, o próximo pas
 
 **Plano de Execução:** Criar um ambiente de **Chat em Agno** executando um teste analógico de comparação cruzada:
 *   **Abordagem Tradicional (A):** Criar e provisionar o Chat contendo um *Prompt Base Longo* (injeta diversas regras e condicionais complexas de segurança manualmente dentro do LLM atuante perdendo foco prático).
-*   **Abordagem Nova e Desacoplada (B):** Desenvolver um Chat regido por um *Prompt Direto e Curto*, terceirizando 100% o peso do julgamento de bloqueio às rotas especializadas `precall/validate`. 
+*   **Abordagem Nova e Desacoplada (B):** Desenvolver um Chat regido por um *Prompt Direto e Curto*, terceirizando 100% o peso do julgamento de bloqueio às rotas especializadas `precall/validate`.
 
 ### Avaliações e Sugerões de Benchmarking Prático
 
